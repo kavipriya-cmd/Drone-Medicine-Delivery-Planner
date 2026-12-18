@@ -1,0 +1,1074 @@
+{
+  "name": "Drone Medicine Delivery Planner",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "drone-medicine-delivery",
+        "options": {}
+      },
+      "id": "ff1351f2-1cdf-45f5-a4fa-ad628349013b",
+      "name": "Delivery Request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        -64,
+        -1056
+      ],
+      "webhookId": "ae2913ce-a4c4-4d39-ad8e-28df78e50750"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "requestId",
+              "value": "={{ $json.body.requestId }}",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "customerName",
+              "value": "={{ $json.body.customerName }}",
+              "type": "string"
+            },
+            {
+              "id": "a3",
+              "name": "village",
+              "value": "={{ $json.body.village }}",
+              "type": "string"
+            },
+            {
+              "id": "a4",
+              "name": "latitude",
+              "value": "={{ $json.body.latitude }}",
+              "type": "number"
+            },
+            {
+              "id": "a5",
+              "name": "longitude",
+              "value": "={{ $json.body.longitude }}",
+              "type": "number"
+            },
+            {
+              "id": "a6",
+              "name": "medicine",
+              "value": "={{ $json.body.medicine }}",
+              "type": "string"
+            },
+            {
+              "id": "a7",
+              "name": "weightKg",
+              "value": "={{ $json.body.weightKg }}",
+              "type": "number"
+            },
+            {
+              "id": "a8",
+              "name": "urgency",
+              "value": "={{ ($json.body.urgency || \"normal\").toLowerCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "a9",
+              "name": "allowedVillages",
+              "value": "<__PLACEHOLDER_VALUE__Comma-separated list of villages drones may deliver to (e.g. Hillview, Riverside)__>",
+              "type": "string"
+            },
+            {
+              "id": "a10",
+              "name": "depotLatitude",
+              "value": "<__PLACEHOLDER_VALUE__Drone depot latitude__>",
+              "type": "number"
+            },
+            {
+              "id": "a11",
+              "name": "depotLongitude",
+              "value": "<__PLACEHOLDER_VALUE__Drone depot longitude__>",
+              "type": "number"
+            },
+            {
+              "id": "a12",
+              "name": "attempt",
+              "value": 1,
+              "type": "number"
+            },
+            {
+              "id": "a13",
+              "name": "criticFeedback",
+              "value": "none (first attempt)",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e98020d3-9731-49b1-bb85-8482c6e2320b",
+      "name": "Normalize Request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        -976,
+        -1744
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ String($json.allowedVillages || \"\").toLowerCase().split(\",\").map(v => v.trim()).includes(String($json.village || \"\").toLowerCase().trim()) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "592633a2-7445-4191-afe4-868bf4a45737",
+      "name": "Location Allowed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        -544,
+        -1760
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "p1",
+              "name": "attempt",
+              "value": "={{ $json.attempt }}",
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "cc81b3b3-11ba-4fdd-a1de-35815a687323",
+      "name": "Planning Context",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        -224,
+        -1744
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { status: \"rejected\", reason: \"Delivery location is not in the allowed zone\", requestId: $json.requestId, village: $json.village } }}",
+        "options": {
+          "responseCode": 403
+        }
+      },
+      "id": "25acf8e3-066c-4f8b-905c-3e50724753ea",
+      "name": "Reject Location",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        -640,
+        -1392
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Plan a medicine delivery by drone.\nRequest ID: {{ $json.requestId }}\nCustomer: {{ $json.customerName }}\nVillage: {{ $json.village }} (lat {{ $json.latitude }}, lon {{ $json.longitude }})\nDepot: lat {{ $json.depotLatitude }}, lon {{ $json.depotLongitude }}\nMedicine: {{ $json.medicine }}, weight {{ $json.weightKg }} kg, urgency {{ $json.urgency }}\nPlanning attempt: {{ $json.attempt }}\nSafety reviewer feedback from the previous attempt: {{ $json.criticFeedback }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are a drone delivery planner using a Reason-Act-Observe loop.\nSteps:\n1. Use calculate_distance with the depot and delivery coordinates.\n2. Use check_weather with the delivery coordinates.\n3. Use list_available_drones and pick the best AVAILABLE drone whose payload limit is above the medicine weight, whose range covers the round trip with at least 20% battery margin, and whose wind limit is above the current gusts.\n4. Use your memory of earlier deliveries to this village (landing spots, past issues) when relevant.\n5. If reviewer feedback is given, fix every issue it mentions.\nSet riskLevel to \"high\" when wind gusts are within 10 km/h of the drone limit, it is raining, battery margin is under 30%, distance is over 40 km, or the medicine is temperature-critical. Otherwise \"medium\" or \"low\".\nNever invent tool results.",
+          "maxIterations": 10
+        }
+      },
+      "id": "e839b387-eaa7-4805-9646-3cd4437420ac",
+      "name": "Planner Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        208,
+        -1808
+      ]
+    },
+    {
+      "parameters": {
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "d1792026-41ed-4f10-9468-aa5946451fe8",
+      "name": "Gemini Planner Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        48,
+        -1472
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "kbUXUyTyxF4sLbt9",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ 'village-' + $('Normalize Request').item.json.village }}",
+        "contextWindowLength": 10
+      },
+      "id": "993fc023-c917-422b-82dd-58d7c0f09681",
+      "name": "Village Delivery Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        176,
+        -1472
+      ]
+    },
+    {
+      "parameters": {
+        "description": "Calculates the straight-line flight distance in km between the drone depot and the delivery point. Input: fromLat, fromLon, toLat, toLon.",
+        "jsCode": "const R = 6371;\nconst toRad = (d) => (Number(d) * Math.PI) / 180;\nconst dLat = toRad(query.toLat - query.fromLat);\nconst dLon = toRad(query.toLon - query.fromLon);\nconst a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(query.fromLat)) * Math.cos(toRad(query.toLat)) * Math.sin(dLon / 2) ** 2;\nconst km = 2 * R * Math.asin(Math.sqrt(a));\nreturn JSON.stringify({ distanceKm: Math.round(km * 100) / 100, roundTripKm: Math.round(km * 200) / 100 });",
+        "specifyInputSchema": true,
+        "jsonSchemaExample": "{\"fromLat\": 12.9, \"fromLon\": 77.6, \"toLat\": 12.97, \"toLon\": 77.75}"
+      },
+      "id": "64fead8f-affe-4f64-970f-aeda688254a3",
+      "name": "calculate_distance",
+      "type": "@n8n/n8n-nodes-langchain.toolCode",
+      "typeVersion": 1.3,
+      "position": [
+        304,
+        -1472
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.open-meteo.com/v1/forecast",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "latitude",
+              "value": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('latitude', 'Latitude of the delivery point', 'number') }}"
+            },
+            {
+              "name": "longitude",
+              "value": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('longitude', 'Longitude of the delivery point', 'number') }}"
+            },
+            {
+              "name": "current",
+              "value": "wind_speed_10m,wind_gusts_10m,precipitation,weather_code,visibility"
+            },
+            {
+              "name": "wind_speed_unit",
+              "value": "kmh"
+            }
+          ]
+        },
+        "options": {},
+        "optimizeResponse": true,
+        "dataField": "current"
+      },
+      "id": "1ea0ce1b-5a7a-4a00-876f-2e39d193ea3d",
+      "name": "check_weather",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.5,
+      "position": [
+        432,
+        -1472
+      ]
+    },
+    {
+      "parameters": {
+        "description": "Returns the drones currently available at the depot with their max payload (kg), max range (km round trip), battery % and wind limit (km/h). Call with any input.",
+        "jsCode": "// SAMPLE FLEET - replace with a call to your real fleet management system\nconst fleet = [\n  { droneId: 'DR-01', model: 'LightHopper', maxPayloadKg: 2, maxRangeKm: 30, batteryPct: 95, maxWindKmh: 30, status: 'available' },\n  { droneId: 'DR-02', model: 'CargoHawk', maxPayloadKg: 5, maxRangeKm: 50, batteryPct: 80, maxWindKmh: 40, status: 'available' },\n  { droneId: 'DR-03', model: 'LongRanger', maxPayloadKg: 3, maxRangeKm: 90, batteryPct: 60, maxWindKmh: 35, status: 'available' },\n  { droneId: 'DR-04', model: 'CargoHawk', maxPayloadKg: 5, maxRangeKm: 50, batteryPct: 20, maxWindKmh: 40, status: 'charging' }\n];\nreturn JSON.stringify(fleet);"
+      },
+      "id": "218e48fe-2a02-4bf2-adab-51422bd61efd",
+      "name": "list_available_drones",
+      "type": "@n8n/n8n-nodes-langchain.toolCode",
+      "typeVersion": 1.3,
+      "position": [
+        560,
+        -1472
+      ]
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\"droneId\": \"DR-02\", \"distanceKm\": 12.5, \"roundTripKm\": 25, \"weatherSummary\": \"Wind 12 km/h, no rain\", \"estimatedFlightMinutes\": 18, \"riskLevel\": \"low\", \"flightPlan\": \"Take off from depot, fly at 80 m altitude, drop at health post landing pad, return.\", \"reasoning\": \"DR-02 has enough payload and range with 30% battery margin.\"}"
+      },
+      "id": "42a2dc6b-e640-4885-8a0d-eb7affc9873a",
+      "name": "Plan Format",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        688,
+        -1472
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Review this drone delivery plan for safety.\nRequest: {{ JSON.stringify($('Planning Context').item.json) }}\nProposed plan: {{ JSON.stringify($json.output) }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are an independent drone flight safety reviewer. Check the plan strictly:\n- the drone payload limit is above the medicine weight\n- the drone range covers the round trip with at least 20% margin\n- weather (wind gusts, rain, visibility) is within the drone's limits\n- the risk level is honest and the flight plan is complete\nSet approved to true only if every check passes. Otherwise list each issue and give concrete feedback the planner can act on."
+        }
+      },
+      "id": "7ec1b782-692b-4ade-9fb9-cd67513f9831",
+      "name": "Safety Critic",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        656,
+        -1808
+      ]
+    },
+    {
+      "parameters": {
+        "options": {
+          "temperature": 0
+        }
+      },
+      "id": "569dfa32-3d6c-49a5-8a25-7ad13d903d8d",
+      "name": "Gemini Critic Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        912,
+        -1472
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "kbUXUyTyxF4sLbt9",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\"approved\": false, \"issues\": [\"Battery margin below 20%\"], \"feedback\": \"Choose a drone with more battery or range.\"}"
+      },
+      "id": "dd7fd734-8fa3-44d4-93b2-43b77177d4f5",
+      "name": "Review Format",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        1040,
+        -1472
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.output.approved }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "14333826-7b1f-4813-83f2-7ed7cf2c6b3c",
+      "name": "Plan Safe?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1248,
+        -1696
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f1",
+              "name": "requestId",
+              "value": "={{ $('Planning Context').item.json.requestId }}",
+              "type": "string"
+            },
+            {
+              "id": "f2",
+              "name": "village",
+              "value": "={{ $('Planning Context').item.json.village }}",
+              "type": "string"
+            },
+            {
+              "id": "f3",
+              "name": "medicine",
+              "value": "={{ $('Planning Context').item.json.medicine }}",
+              "type": "string"
+            },
+            {
+              "id": "f4",
+              "name": "weightKg",
+              "value": "={{ $('Planning Context').item.json.weightKg }}",
+              "type": "number"
+            },
+            {
+              "id": "f5",
+              "name": "urgency",
+              "value": "={{ $('Planning Context').item.json.urgency }}",
+              "type": "string"
+            },
+            {
+              "id": "f6",
+              "name": "attempts",
+              "value": "={{ $('Planning Context').item.json.attempt }}",
+              "type": "number"
+            },
+            {
+              "id": "f7",
+              "name": "plan",
+              "value": "={{ $('Planner Agent').item.json.output }}",
+              "type": "object"
+            },
+            {
+              "id": "f8",
+              "name": "riskLevel",
+              "value": "={{ String($('Planner Agent').item.json.output.riskLevel || 'high').toLowerCase() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "6d8a321a-94e6-4ef5-9ac0-69b2a1b03767",
+      "name": "Approved Plan",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1472,
+        -1792
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $('Planning Context').item.json.attempt }}",
+              "rightValue": 3,
+              "operator": {
+                "type": "number",
+                "operation": "lt"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "09660717-440b-4ea2-aa92-0b93fe4c5d55",
+      "name": "Retries Left?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1472,
+        -1600
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ JSON.stringify(Object.assign({}, $('Planning Context').item.json, { attempt: $('Planning Context').item.json.attempt + 1, criticFeedback: $('Safety Critic').item.json.output.feedback + ' Issues: ' + ($('Safety Critic').item.json.output.issues || []).join('; ') })) }}",
+        "options": {}
+      },
+      "id": "22173399-9706-4234-9834-e640aa83126d",
+      "name": "Send Back to Planner",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1696,
+        -1520
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { status: \"not_dispatched\", reason: \"No safe plan found after 3 attempts\", requestId: $('Planning Context').item.json.requestId, lastIssues: $('Safety Critic').item.json.output.issues } }}",
+        "options": {
+          "responseCode": 422
+        }
+      },
+      "id": "08853cd6-8851-485e-a33f-78a9c4687e26",
+      "name": "Reject Unsafe Plan",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1696,
+        -1328
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.riskLevel }}",
+              "rightValue": "low",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            },
+            {
+              "leftValue": "={{ $json.riskLevel }}",
+              "rightValue": "medium",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b3b10154-64e2-47c3-b915-fb1240646f91",
+      "name": "High Risk?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        -128,
+        -1472
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { status: \"awaiting_manager_approval\", requestId: $json.requestId, droneId: $json.plan.droneId, riskLevel: $json.riskLevel } }}",
+        "options": {
+          "responseCode": 202
+        }
+      },
+      "id": "195e27cf-a695-4cbe-8475-1f85f56167eb",
+      "name": "Reply Awaiting Approval",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        96,
+        -1520
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "sendTo": "<__PLACEHOLDER_VALUE__Manager email address for high-risk approvals__>",
+        "subject": "=HIGH RISK drone delivery {{ $json.requestId }} to {{ $json.village }} - approval needed",
+        "message": "=A high-risk medicine delivery needs your approval before takeoff.\n\nRequest: {{ $json.requestId }}\nVillage: {{ $json.village }}\nMedicine: {{ $json.medicine }} ({{ $json.weightKg }} kg), urgency {{ $json.urgency }}\nDrone: {{ $json.plan.droneId }}\nDistance: {{ $json.plan.distanceKm }} km (round trip {{ $json.plan.roundTripKm }} km), approx. {{ $json.plan.estimatedFlightMinutes }} min\nWeather: {{ $json.plan.weatherSummary }}\nFlight plan: {{ $json.plan.flightPlan }}\nPlanner reasoning: {{ $json.plan.reasoning }}\nPassed safety review after {{ $json.attempts }} attempt(s).",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double",
+            "approveLabel": "Approve takeoff",
+            "disapproveLabel": "Cancel delivery"
+          }
+        },
+        "options": {
+          "limitWaitTime": {
+            "values": {
+              "resumeAmount": 2
+            }
+          }
+        }
+      },
+      "id": "74406b77-3555-4a7f-9c1e-6a1a860af22c",
+      "name": "Manager Approval",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        320,
+        -1520
+      ],
+      "webhookId": "4a18789b-b3c8-4f33-a9de-5e1d07c73594",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "EY61TlUsYFlySWZY",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.data.approved }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "0081ac8b-7efb-4acc-a395-0e6855702f93",
+      "name": "Manager Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        544,
+        -1520
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "<__PLACEHOLDER_VALUE__Your drone fleet control API takeoff URL__>",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ requestId: $('Approved Plan').item.json.requestId, droneId: $('Approved Plan').item.json.plan.droneId, village: $('Approved Plan').item.json.village, flightPlan: $('Approved Plan').item.json.plan.flightPlan }) }}",
+        "options": {}
+      },
+      "id": "68c32059-694d-4df4-a46a-c563d9f7c521",
+      "name": "Send Takeoff Command",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        768,
+        -1520
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c1",
+              "name": "requestId",
+              "value": "={{ $('Approved Plan').item.json.requestId }}",
+              "type": "string"
+            },
+            {
+              "id": "c2",
+              "name": "status",
+              "value": "cancelled_by_manager_or_timeout",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "06c1b8cb-7c53-40ad-8bbd-d164dd90568f",
+      "name": "Delivery Cancelled",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        768,
+        -1328
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { status: \"dispatched\", requestId: $json.requestId, droneId: $json.plan.droneId, etaMinutes: $json.plan.estimatedFlightMinutes, riskLevel: $json.riskLevel } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "b87adb7e-6eea-4af1-b342-e416bcdbf9c2",
+      "name": "Reply Dispatched",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        544,
+        -1232
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Delivery Request": {
+      "main": [
+        [
+          {
+            "node": "Normalize Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Request": {
+      "main": [
+        [
+          {
+            "node": "Location Allowed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Location Allowed?": {
+      "main": [
+        [
+          {
+            "node": "Planning Context",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject Location",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Planning Context": {
+      "main": [
+        [
+          {
+            "node": "Planner Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Planner Agent": {
+      "main": [
+        [
+          {
+            "node": "Safety Critic",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Planner Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Planner Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Village Delivery Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "Planner Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "calculate_distance": {
+      "ai_tool": [
+        [
+          {
+            "node": "Planner Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "check_weather": {
+      "ai_tool": [
+        [
+          {
+            "node": "Planner Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "list_available_drones": {
+      "ai_tool": [
+        [
+          {
+            "node": "Planner Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan Format": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Planner Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Safety Critic": {
+      "main": [
+        [
+          {
+            "node": "Plan Safe?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Critic Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Safety Critic",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Review Format": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Safety Critic",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan Safe?": {
+      "main": [
+        [
+          {
+            "node": "Approved Plan",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Retries Left?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved Plan": {
+      "main": [
+        [
+          {
+            "node": "High Risk?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retries Left?": {
+      "main": [
+        [
+          {
+            "node": "Send Back to Planner",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject Unsafe Plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Back to Planner": {
+      "main": [
+        [
+          {
+            "node": "Planning Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "High Risk?": {
+      "main": [
+        [
+          {
+            "node": "Reply Awaiting Approval",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply Dispatched",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply Awaiting Approval": {
+      "main": [
+        [
+          {
+            "node": "Manager Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manager Approval": {
+      "main": [
+        [
+          {
+            "node": "Manager Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manager Approved?": {
+      "main": [
+        [
+          {
+            "node": "Send Takeoff Command",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Delivery Cancelled",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply Dispatched": {
+      "main": [
+        [
+          {
+            "node": "Send Takeoff Command",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "ecff8412-89c4-4012-926f-e0a2da79a835",
+  "meta": {
+    "instanceId": "c7a1f561bc3d56322b9eb0e3fe4e57d37eb1c750249d674695dd8c2daba7a66f"
+  },
+  "nodeGroups": [
+    {
+      "id": "8d4a7592-fdf3-44db-9f28-f53ec723d5d6",
+      "name": "Plan a safe flight",
+      "nodeIds": [
+        "e98020d3-9731-49b1-bb85-8482c6e2320b",
+        "592633a2-7445-4191-afe4-868bf4a45737",
+        "25acf8e3-066c-4f8b-905c-3e50724753ea",
+        "6d8a321a-94e6-4ef5-9ac0-69b2a1b03767",
+        "cc81b3b3-11ba-4fdd-a1de-35815a687323",
+        "e839b387-eaa7-4805-9646-3cd4437420ac",
+        "d1792026-41ed-4f10-9468-aa5946451fe8",
+        "993fc023-c917-422b-82dd-58d7c0f09681",
+        "64fead8f-affe-4f64-970f-aeda688254a3",
+        "1ea0ce1b-5a7a-4a00-876f-2e39d193ea3d",
+        "218e48fe-2a02-4bf2-adab-51422bd61efd",
+        "42a2dc6b-e640-4885-8a0d-eb7affc9873a",
+        "7ec1b782-692b-4ade-9fb9-cd67513f9831",
+        "569dfa32-3d6c-49a5-8a25-7ad13d903d8d",
+        "dd7fd734-8fa3-44d4-93b2-43b77177d4f5",
+        "14333826-7b1f-4813-83f2-7ed7cf2c6b3c",
+        "09660717-440b-4ea2-aa92-0b93fe4c5d55",
+        "22173399-9706-4234-9834-e640aa83126d",
+        "08853cd6-8851-485e-a33f-78a9c4687e26"
+      ],
+      "description": "Blocks villages outside the zone, then plans by distance, weather and fleet; a reviewer sends unsafe plans back, up to 3 tries"
+    },
+    {
+      "id": "1c16fa0b-5f4c-4a21-bd72-917b6ee1aa18",
+      "name": "Approve and launch",
+      "nodeIds": [
+        "b3b10154-64e2-47c3-b915-fb1240646f91",
+        "195e27cf-a695-4cbe-8475-1f85f56167eb",
+        "74406b77-3555-4a7f-9c1e-6a1a860af22c",
+        "0081ac8b-7efb-4acc-a395-0e6855702f93",
+        "b87adb7e-6eea-4af1-b342-e416bcdbf9c2",
+        "68c32059-694d-4df4-a46a-c563d9f7c521",
+        "06c1b8cb-7c53-40ad-8bbd-d164dd90568f"
+      ],
+      "description": "Low-risk plans fly at once; high-risk plans wait for a manager to approve by email before takeoff"
+    }
+  ],
+  "id": "5DV21fnTUw3KSw4R",
+  "tags": []
+}
